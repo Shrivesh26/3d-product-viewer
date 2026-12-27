@@ -24,15 +24,40 @@ function validateModel(buffer, ext) {
   }
 }
 router.post('/models', upload.single('model'), async (req, res, next) => {
-  if (!req.file) return res.status(400).json({ error: 'A model file is required.' });
+  if (!req.file) {
+    return res.status(400).json({
+      error: 'A model file is required.'
+    });
+  }
+
   const ext = path.extname(req.file.originalname).toLowerCase();
-  try { validateModel(req.file.buffer, ext); } catch (e) { return res.status(400).json({ error: e.message }); }
+
   try {
+    validateModel(req.file.buffer, ext);
+  } catch (e) {
+    return res.status(400).json({ error: e.message });
+  }
+
+  try {
+    await fs.mkdir(config.uploadDir, { recursive: true });
+
     const name = randomUUID() + ext;
-    await fs.writeFile(path.join(config.uploadDir, name), req.file.buffer, { flag: 'wx' });
-    const base = config.publicUrl || `${req.protocol}://${req.get('host')}`;
-    res.status(201).json({ url: `${base}/uploads/${name}`, name: req.file.originalname });
-  } catch (e) { next(e); }
+    const filePath = path.join(config.uploadDir, name);
+
+    await fs.writeFile(filePath, req.file.buffer, { flag: 'wx' });
+
+    console.log('File saved:', filePath);
+    console.log('File exists:', await fs.stat(filePath));
+
+    const base = config.publicUrl.replace(/\/+$/, '');
+
+    res.status(201).json({
+      url: `${base}/uploads/${name}`,
+      name: req.file.originalname
+    });
+  } catch (e) {
+    next(e);
+  }
 });
 router.post('/settings', async (req, res, next) => {
   const { background, wireframe, modelName, modelUrl } = req.body || {};
