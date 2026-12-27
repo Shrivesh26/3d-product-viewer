@@ -1,0 +1,20 @@
+import express from 'express';
+import cors from 'cors';
+import mongoose from 'mongoose';
+import fs from 'node:fs/promises';
+import { config } from './config.js';
+import { router } from './routes.js';
+const app = express();
+app.use(cors({ origin(origin, cb) { if (!origin || config.origins.includes(origin)) return cb(null, true); cb(new Error('Origin not allowed')); } }));
+app.use(express.json({ limit: '32kb' }));
+app.use('/uploads', express.static(config.uploadDir, { dotfiles: 'deny', setHeaders(res) { res.setHeader('X-Content-Type-Options', 'nosniff'); } }));
+app.get('/health', (req, res) => res.json({ status: 'ok' }));
+app.use('/api', router);
+app.use((req, res) => res.status(404).json({ error: 'Not found.' }));
+app.use((err, req, res, next) => {
+  if (err.name === 'MulterError' || err.message === 'Only .glb or .gltf files are accepted.' || err.message === 'Origin not allowed' || err.type === 'entity.parse.failed') return res.status(400).json({ error: err.message });
+  console.error(err); res.status(500).json({ error: 'Internal server error.' });
+});
+await fs.mkdir(config.uploadDir, { recursive: true });
+await mongoose.connect(config.mongo);
+app.listen(config.port, () => console.log(`API listening on ${config.port}`));
